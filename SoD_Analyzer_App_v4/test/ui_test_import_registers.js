@@ -7,7 +7,7 @@ const login=async r=>{await pg.click(`#loginRoleTabs [data-role="${r}"]`);await 
 await login('admin');
 const files=fs.readdirSync(D).filter(f=>/SoD_Risk_Register.*xlsx$/.test(f)).map(f=>{const t=os.tmpdir()+'/'+f.replace(/^[0-9a-f]+-/,'');fs.copyFileSync(path.join(D,f),t);return t});
 await pg.setInputFiles('#fileRoleImport',files);await pg.waitForTimeout(3000);
-const t=await pg.innerText('#riPreview');console.log(t.slice(0,900));
+const t=await pg.innerText("#riPreview");console.log(t.slice(0,2500));
 ok((t.match(/✓/g)||[]).length===6,'all six files read');ok(/TEG/.test(t)&&/5 roles for TEG/.test(t),'TEG read as 5 modules');
 await pg.screenshot({path:require('os').tmpdir()+'/reg6.png'});
 // bad file

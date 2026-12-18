@@ -42,9 +42,12 @@
   function loadOverlay() {
     let local = null; try { local = JSON.parse(localStorage.getItem(OVERLAY_KEY)); } catch (e) {}
     const best = [local, window.SOD_OVERLAY].filter((x) => x && Array.isArray(x.defs)).sort((a, b) => (b.version || 0) - (a.version || 0))[0];
-    state.roleOverlay = best ? { version: best.version || 0, defs: best.defs, users: Array.isArray(best.users) ? best.users : [] } : { version: 0, defs: [], users: [] };
+    state.roleOverlay = best ? { version: best.version || 0, defs: best.defs, users: Array.isArray(best.users) ? best.users : [], risks: Array.isArray(best.risks) ? best.risks : [], log: Array.isArray(best.log) ? best.log : [] } : { version: 0, defs: [], users: [], risks: [], log: [] };
   }
   function saveOverlay() { state.roleOverlay.version = Date.now(); try { localStorage.setItem(OVERLAY_KEY, JSON.stringify(state.roleOverlay)); } catch (e) {} }
+  const newId = () => 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const who = () => (state.user && state.user.username) || 'unknown';
+  function logAdd(e) { (state.roleOverlay.log = state.roleOverlay.log || []).push(Object.assign({ id: newId(), at: new Date().toISOString(), by: who(), detail: [] }, e)); }
   function loadLedger() { try { const a = JSON.parse(localStorage.getItem(LEDGER_KEY)); if (Array.isArray(a)) state.ledger = a; } catch (e) {} }
   function saveLedger() { try { localStorage.setItem(LEDGER_KEY, JSON.stringify(state.ledger)); } catch (e) {} }
   function loadStoredAuth() {
@@ -151,7 +154,7 @@
     await tick();
     try {
       // Only the model is needed: the access check (E.simulate) runs on it directly when roles are chosen.
-      const runSettings = Object.assign({}, state.settings, { customRisks: state.customRisks, customFunctions: state.customFunctions, roleOverlay: state.roleOverlay.defs });
+      const runSettings = Object.assign({}, state.settings, { customRisks: state.customRisks.concat(state.roleOverlay.risks || []), customFunctions: state.customFunctions, roleOverlay: state.roleOverlay.defs });
       const model = E.buildModel(state.regs.map((r) => ({ wb: r.wb, map: r.map })), currentSap(), runSettings);
       state.result = { model, picks: E.pickList(model), at: new Date() };
       state.userWarnings = applyExtraUsers(model);                           // users added by the Admin
@@ -673,6 +676,7 @@
     renderCustomRisks();
     renderRoleImport();
     renderUsers();
+    renderLog();
     renderRules();
     wireData();
   }
@@ -1059,19 +1063,22 @@
   }
   async function importRoles(files) {
     if (!state.result) { toast('Load the registers and press Apply changes first.', 'warn'); return; }
-    const rows = [], warns = [], names = [], report = [];
+    const rows = [], warns = [], names = [], report = [], rules = []; let rulesAlready = 0, rulesInter = 0;
     for (const file of files) {
       if (file.name.startsWith('~$')) continue;
       try {
         const buf = await file.arrayBuffer();
         const res = E.parseRoleImportWorkbook(XLSX, new Uint8Array(buf), file.name, $('#riDefApp').value, state.result.model.apps);
+        const rr = E.parseRegisterRules(XLSX, new Uint8Array(buf), file.name, state.result.model);
+        for (const r of rr.rules) if (!rules.some((x) => x.riskId === r.riskId)) rules.push(r);
+        rulesAlready += rr.already; rulesInter += rr.inter;
         rows.push(...res.rows); names.push(file.name);
         report.push({ name: file.name, rows: res.rows.length, skipped: res.skipped, apps: uniq(res.rows.map((r) => r.app)), roles: uniq(res.rows.map((r) => r.app + '|' + lc(r.role))).length,
-          problem: res.rows.length ? '' : (res.warnings[0] || 'The file has no rows with a role, a function and an application. If your file has no Application column, choose the application in the box above the upload area first.') });
+          rules: rr.rules.length, problem: res.rows.length || rr.rules.length ? '' : (res.warnings[0] || 'The file has no rows with a role, a function and an application. If your file has no Application column, choose the application in the box above the upload area first.') });
       } catch (err) { report.push({ name: file.name, problem: `The file could not be opened (${err.message}). Save it as .xlsx or .csv and try again.` }); }
     }
-    if (!rows.length) { riPending = null; renderRoleImport(); $('#riPreview').innerHTML = fileReportHtml(report); return; }
-    riPending = { diff: E.diffRoleImport(state.result.model, rows), warnings: warns, file: names.join(', '), report };
+    if (!rows.length && !rules.length) { riPending = null; renderRoleImport(); $('#riPreview').innerHTML = fileReportHtml(report); return; }
+    riPending = { diff: E.diffRoleImport(state.result.model, rows), warnings: warns, file: names.join(', '), report, rules, rulesAlready, rulesInter, batch: newId() };
     renderRoleImport();
   }
   const fnTxt = (f) => `${f.id}${f.name ? ' – ' + f.name : ''}${f.detail ? ' (' + f.detail + ')' : ''}`;
@@ -1084,15 +1091,17 @@
     const apps = state.result ? state.result.model.apps : [];
     const keep = $('#riDefApp').value;
     $('#riDefApp').innerHTML = `<option value="">(file must have an Application column)</option>` + apps.map((a) => `<option ${a === keep ? 'selected' : ''}>${esc(a)}</option>`).join('');
-    $('#riList').innerHTML = defs.length ? `<table class="t"><thead><tr><th>Application</th><th>Role</th><th>Mode</th><th>Functions added</th><th>File</th><th></th></tr></thead><tbody>${defs.map((d, i) => `<tr><td>${esc(d.app)}</td><td>${esc(d.role)}</td><td>${esc(d.mode)}</td><td>${d.fns.length}</td><td class="muted">${esc(d.file || '')}</td><td><button type="button" class="btn small ghost" data-ridel="${i}">Remove</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Nothing imported yet.</p>';
-    $$('#riList [data-ridel]').forEach((b) => (b.onclick = async () => { state.roleOverlay.defs.splice(+b.dataset.ridel, 1); saveOverlay(); await runAnalysis(true); renderData(); toast('Import entry removed.', 'good'); }));
+    $('#riList').innerHTML = defs.length ? `<p class="muted small">${plural(uniq(defs.map((d) => d.app + '|' + lc(d.role))).length, 'imported role')} from ${plural(uniq(defs.map((d) => d.batch || d.file)).length, 'upload')} – open <b>3. Activity log</b> below to see the table, revert an upload or remove a single row.</p>` : '<p class="muted small">Nothing imported yet.</p>';
+    renderSuggestions();
     const pv = $('#riPreview');
     if (!riPending) { pv.innerHTML = ''; return; }
     const d = riPending.diff, c = d.counts, stLbl = { new: 'New role', changed: 'Differs', same: 'Identical' };
     let h = fileReportHtml(riPending.report || []) + `<div class="ri-sum"><b>${esc(riPending.file)}</b>: ${plural(c.roles, 'role')} – <span class="pill good">${c.new} new</span> <span class="pill warn">${c.changed} differ from existing</span> <span class="pill n">${c.same} identical</span>${d.duplicates ? ` · ${plural(d.duplicates, 'duplicate row')} in the file ignored` : ''}</div>`;
     const w = riPending.warnings.concat(d.conflictsInFile);
     if (w.length) h += `<div class="banner warn slim"><div>${w.slice(0, 8).map(esc).join('<br>')}${w.length > 8 ? `<br>… and ${w.length - 8} more` : ''}</div></div>`;
-    if (!c.new && !c.changed) h += `<div class="banner slim"><div><b>Nothing to import.</b> Everything in ${riPending.report.length > 1 ? 'these files' : 'this file'} is already loaded in the app.</div></div>`;
+    h += `<div class="ri-sum">Conflict rules (SoD flags) in the file: <span class="pill ${riPending.rules.length ? 'good' : 'n'}">${riPending.rules.length} new</span> <span class="pill n">${riPending.rulesAlready} already loaded</span>${riPending.rulesInter ? ` <span class="muted small">· the file also has a cross-system (SAP) sheet; those rules are not read here – use the SAP section under “Registers, SAP file &amp; rules”</span>` : ''}</div>`;
+    if (riPending.rules.length) h += `<details class="card flush fold" open><summary class="card-head pad"><div><h2>New conflict rules that will be added</h2><p class="card-sub">Each rule lists the functions one person must not hold together.</p></div><span class="more">Show</span></summary><div class="pad-x"><table class="t"><thead><tr><th>Risk ID</th><th>Level</th><th>Description</th><th>Function sets that must not be held together</th></tr></thead><tbody>${riPending.rules.map((x) => `<tr><td class="mono"><b>${esc(x.riskId)}</b></td><td>${pill(x.level)}</td><td>${esc(x.desc)}</td><td class="mono">${x.sides.map((sd) => esc(sd.join(' + '))).join('  ⟷  ')}</td></tr>`).join('')}</tbody></table></div></details>`;
+    if (!c.new && !c.changed && !riPending.rules.length) h += `<div class="banner slim"><div><b>Nothing to import.</b> Everything in ${riPending.report.length > 1 ? 'these files' : 'this file'} is already loaded in the app.</div></div>`;
     h += `<p class="muted small">Default is <b>Append</b>: only functions the role does not have yet are added, nothing is removed. Choose <b>Replace</b> to make the role exactly match the file, or <b>Skip</b> to ignore it.</p>`;
     h += `<div class="tbl-wrap"><table class="t ri-t"><thead><tr><th>Application</th><th>Role</th><th>Status</th><th>Existing (today)</th><th>In the new file</th><th>Difference</th><th>Action</th></tr></thead><tbody>`;
     d.entries.forEach((e, i) => {
@@ -1118,15 +1127,92 @@
     $$('#riPreview [data-riact]').forEach((s) => (s.onchange = () => { d.entries[+s.dataset.riact].action = s.value; }));
     $('#riCancel').onclick = () => { riPending = null; renderRoleImport(); };
     $('#riApply').onclick = async () => {
-      const fresh = E.overlayFromDiff(d.entries, riPending.file);
-      if (!fresh.length) { toast('Nothing to apply – every role is skipped or already identical.', 'warn'); return; }
+      const fresh = E.overlayFromDiff(d.entries, riPending.file), rulesNew = riPending.rules || [], batch = riPending.batch;
+      if (!fresh.length && !rulesNew.length) { toast('Nothing to apply – every role is skipped or already identical.', 'warn'); return; }
+      const detail = d.entries.filter((e) => e.action !== 'skip' && (e.action === 'replace' || e.added.length)).map((e) => `${e.status === 'new' ? 'NEW role' : e.action === 'replace' ? 'REPLACED role' : 'UPDATED role'}: ${e.app} › ${e.role} – ${e.action === 'replace' ? `now exactly ${e.incoming.length} function(s)` : `+${e.added.length} function(s): ${e.added.join(', ')}`}${e.newApp ? ' (new application)' : ''}`)
+        .concat(rulesNew.map((x) => `NEW rule: ${x.riskId} (${x.level}) – ${x.desc}`));
+      const nNew = d.entries.filter((e) => e.action !== 'skip' && e.status === 'new').length, nUpd = d.entries.filter((e) => e.action !== 'skip' && e.status !== 'new' && (e.action === 'replace' || e.added.length)).length;
+      fresh.forEach((x) => { x.batch = batch; x.by = who(); });
+      state.roleOverlay.risks = (state.roleOverlay.risks || []).concat(rulesNew.map((x) => Object.assign({}, x, { batch, file: riPending.file })));
+      logAdd({ kind: 'roles', file: riPending.file, batch, summary: [nNew && `${plural(nNew, 'new role')}`, nUpd && `${plural(nUpd, 'role')} updated`, rulesNew.length && `${plural(rulesNew.length, 'conflict rule')} added`].filter(Boolean).join(', ') || 'Imported', detail });
       // a Replace supersedes any earlier import entries for the same role
       const replaced = new Set(fresh.filter((x) => x.mode === 'replace').map((x) => x.app + '|' + lc(x.role)));
+      const superseded = state.roleOverlay.defs.filter((x) => replaced.has(x.app + '|' + lc(x.role)));
+      if (superseded.length) { const le = state.roleOverlay.log.find((x) => x.batch === batch); if (le) le.superseded = superseded; }   // kept so "Revert" can bring them back
       state.roleOverlay.defs = state.roleOverlay.defs.filter((x) => !replaced.has(x.app + '|' + lc(x.role))).concat(fresh);
       saveOverlay(); riPending = null;
       await runAnalysis(true); renderData();
-      toast(`Imported ${plural(fresh.length, 'role entry', 'role entries')} – available now when assigning access.`, 'good');
+      toast(`Imported – ${[fresh.length && plural(fresh.length, 'role entry', 'role entries'), rulesNew.length && plural(rulesNew.length, 'conflict rule')].filter(Boolean).join(' and ')} – available now when assigning access. See the Activity log below to review or remove it.`, 'good');
     };
+  }
+  // Starter risk rules suggested from function names for the applications the Admin imported.  Nothing is applied until the Admin ticks it and presses Add.
+  function renderSuggestions() {
+    const box = $('#riSuggest'); if (!box) return;
+    const model = state.result && state.result.model, apps = model ? uniq(state.roleOverlay.defs.map((d) => d.app)) : [];
+    const list = apps.flatMap((a) => E.suggestRules(model, a));
+    if (!list.length) { box.innerHTML = apps.length ? `<div class="banner slim"><div><b>No risk rules suggested.</b> The function names of ${apps.map(esc).join(', ')} do not show an obvious do-and-approve pair. Add the rules yourself under <i>Custom risk rules</i>; until then no conflict can be reported for ${apps.length > 1 ? 'these applications' : 'this application'}.</div></div>` : ''; return; }
+    box.innerHTML = `<div class="card flush"><div class="card-head pad"><div><h2>Suggested risk rules</h2><p class="card-sub">Guessed from the function names – <b>review each one</b>. A rule only starts working when you tick it and press Add. These are a starting point, not a full rule set: the Admin / risk owner must still decide which combinations are a real risk for ${apps.map(esc).join(', ')}.</p></div></div>
+      <div class="pad-x"><table class="t"><thead><tr><th></th><th>Application</th><th>Type</th><th>Level</th><th>One person should not hold both</th><th>Why</th></tr></thead><tbody>${list.map((x, i) => `<tr><td><input type="checkbox" data-sg="${i}" ${/possible/.test(x.kind) ? '' : 'checked'}></td><td>${esc(x.app)}</td><td>${esc(x.kind)}</td><td>${pill(x.level)}</td><td>${esc(x.fnNames[0])} <b>+</b> ${esc(x.fnNames[1])}</td><td class="muted small">${esc(x.reason)}</td></tr>`).join('')}</tbody></table>
+      <div class="cr-bar"><button type="button" class="btn primary small" id="sgAdd">Add ticked rules</button><span class="muted small">Rows marked “possible” are not ticked – tick them only if the two functions really belong together.</span></div></div></div>`;
+    $('#sgAdd').onclick = async () => {
+      const pick = $$('#riSuggest [data-sg]').filter((c) => c.checked).map((c) => list[+c.dataset.sg]);
+      if (!pick.length) { toast('Tick at least one rule to add.', 'warn'); return; }
+      const batch = newId();
+      state.roleOverlay.risks = (state.roleOverlay.risks || []).concat(pick.map((x) => ({ kind: 'intra', riskId: x.riskId, desc: x.desc, level: x.level, app: x.app, sides: x.sides, batch, file: 'Suggested rules' })));
+      logAdd({ kind: 'rules', file: 'Suggested rules', batch, summary: `${plural(pick.length, 'conflict rule')} accepted from suggestions`, detail: pick.map((x) => `NEW rule: ${x.riskId} (${x.level}) – ${x.desc}`) });
+      saveOverlay(); await runAnalysis(true); renderData(); toast(`Added ${plural(pick.length, 'risk rule')}. They apply to every check from now on.`, 'good');
+    };
+  }
+
+  // ---------- Activity log: what the Admin added / updated / removed, with an undo (Remove) per upload
+  const logOpen = new Set();
+  function renderLog() {
+    const box = $('#logList'); if (!box) return;
+    const o = state.roleOverlay, log = (o.log || []).slice().reverse();
+    $('#logCountTag').textContent = plural(log.length, 'entry', 'entries');
+    if (!log.length) { box.innerHTML = '<p class="muted">Nothing yet. Every upload, added user and removal shows here, with who did it and when.</p>'; return; }
+    const KIND = { roles: 'Roles & rules uploaded', rules: 'Rules added', users: 'Users added', removed: 'Removed' };
+    const defsI = (o.defs || []).map((d, i) => [d, i]), risksI = (o.risks || []).map((r, i) => [r, i]), usersI = (o.users || []).map((u, i) => [u, i]);
+    const tbl = (head, rows) => `<table class="t"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}<th></th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+    const panel = (e) => {
+      if (e.removedAt || e.kind === 'removed' || !e.batch) return (e.detail || []).length ? `<div class="ri-scroll">${e.detail.map((x) => `<div>${esc(x)}</div>`).join('')}</div>` : '<p class="muted small">No table kept for this entry.</p>';
+      const d = defsI.filter((x) => x[0].batch === e.batch), r = risksI.filter((x) => x[0].batch === e.batch), u = usersI.filter((x) => x[0].batch === e.batch);
+      let h = '';
+      if (d.length) h += `<h4>Roles and functions (${d.length})</h4>` + tbl(['Application', 'Role', 'Mode', 'Functions'], d.map(([x, i]) => `<tr><td>${esc(x.app)}</td><td>${esc(x.role)}</td><td>${esc(x.mode)}</td><td><b>${x.fns.length}</b> <span class="muted small">${esc(x.fns.map((f) => f.id + (f.name ? ' – ' + f.name : '')).join('; '))}</span></td><td><button type="button" class="btn small ghost" data-rmdef="${i}">Remove row</button></td></tr>`));
+      if (r.length) h += `<h4>Conflict rules (${r.length})</h4>` + tbl(['Risk ID', 'Level', 'Description', 'Functions that must not be held together'], r.map(([x, i]) => `<tr><td class="mono"><b>${esc(x.riskId)}</b></td><td>${pill(x.level)}</td><td>${esc(x.desc)}</td><td class="mono">${x.sides.map((sd) => esc(sd.join(' + '))).join('  ⟷  ')}</td><td><button type="button" class="btn small ghost" data-rmrisk="${i}">Remove row</button></td></tr>`));
+      if (u.length) h += `<h4>Users (${u.length})</h4>` + tbl(['User ID', 'Name', 'Application', 'Role'], u.map(([x, i]) => `<tr><td class="mono">${esc(x.userId)}</td><td>${esc(x.name || '')}</td><td>${esc(x.app)}</td><td>${esc(x.role || '')}</td><td><button type="button" class="btn small ghost" data-rmuser="${i}">Remove row</button></td></tr>`));
+      return h || '<p class="muted small">Every row of this upload has been removed.</p>';
+    };
+    box.innerHTML = `<table class="t"><thead><tr><th>When</th><th>By</th><th>What</th><th>File</th><th>Result</th><th>Status</th><th></th></tr></thead><tbody>${log.map((e) => {
+      const live = e.batch && !e.removedAt && e.kind !== 'removed', open = logOpen.has(e.id), hasBody = live || (e.detail || []).length;
+      return `<tr><td class="nowrap">${esc(new Date(e.at).toLocaleString())}</td><td>${esc(e.by)}</td><td>${esc(KIND[e.kind] || e.kind)}</td><td>${esc(e.file || '')}</td><td>${esc(e.summary || '')}</td>
+        <td>${e.removedAt ? `<span class="pill n">Reverted</span><div class="muted small">${esc(new Date(e.removedAt).toLocaleString())} by ${esc(e.removedBy || '')}</div>` : e.kind === 'removed' ? '' : '<span class="pill good">In use</span>'}</td>
+        <td class="nowrap">${hasBody ? `<button type="button" class="btn small ghost" data-logopen="${esc(e.id)}">${open ? '▾ Hide table' : '▸ View table'}</button>` : ''} ${live ? `<button type="button" class="btn small ghost" data-logrm="${esc(e.id)}">Revert upload</button>` : ''}</td></tr>${open && hasBody ? `<tr><td colspan="7" class="logdet">${panel(e)}</td></tr>` : ''}`; }).join('')}</tbody></table>`;
+    $$('#logList [data-logopen]').forEach((b) => (b.onclick = () => { const id = b.dataset.logopen; logOpen.has(id) ? logOpen.delete(id) : logOpen.add(id); renderLog(); }));
+    $$('#logList [data-logrm]').forEach((b) => (b.onclick = () => removeBatch(b.dataset.logrm)));
+    const rowRm = (attr, list, label) => $$(`#logList [${attr}]`).forEach((b) => (b.onclick = async () => {
+      const i = +b.dataset[attr.slice(5)], it = o[list][i]; if (!it) return;
+      if (!window.confirm(`Remove this row?\n\n${label(it)}`)) return;
+      o[list].splice(i, 1);
+      logAdd({ kind: 'removed', file: it.file, summary: `Removed one row: ${label(it)}` });
+      const e = (o.log || []).find((x) => x.batch === it.batch && x.kind !== 'removed');
+      if (e && !['defs', 'risks', 'users'].some((k) => (o[k] || []).some((x) => x.batch === e.batch))) { e.removedAt = new Date().toISOString(); e.removedBy = who(); }   // nothing left of that upload
+      saveOverlay(); await runAnalysis(true); renderData(); toast('Row removed.', 'good');
+    }));
+    rowRm('data-rmdef', 'defs', (x) => `${x.app} › ${x.role} (${x.fns.length} function(s))`);
+    rowRm('data-rmrisk', 'risks', (x) => `${x.riskId} – ${x.desc}`);
+    rowRm('data-rmuser', 'users', (x) => `${x.name || x.userId} (${x.userId}) › ${x.app}`);
+  }
+  async function removeBatch(id) {
+    const e = (state.roleOverlay.log || []).find((x) => x.id === id); if (!e || !e.batch) return;
+    const o = state.roleOverlay, nd = (o.defs || []).filter((x) => x.batch === e.batch).length, nr = (o.risks || []).filter((x) => x.batch === e.batch).length, nu = (o.users || []).filter((x) => x.batch === e.batch).length;
+    const back = (e.superseded || []).filter((x) => !(o.defs || []).some((y) => y.batch !== e.batch && y.app === x.app && lc(y.role) === lc(x.role)));
+    const what = [nd && plural(nd, 'imported role entry', 'imported role entries'), nr && plural(nr, 'conflict rule'), nu && plural(nu, 'added user row')].filter(Boolean).join(', ') || 'nothing that is still in use';
+    if (!window.confirm(`Revert this upload?\n\n${e.file || ''}\nThis takes out: ${what}.${back.length ? `\nIt also brings back ${plural(back.length, 'role entry', 'role entries')} from earlier uploads that this one had replaced.` : ''}\n\nAccess already saved in the assignment log is not changed. The log keeps a record of the revert.`)) return;
+    o.defs = (o.defs || []).filter((x) => x.batch !== e.batch).concat(back).sort((a, b) => String(a.at).localeCompare(String(b.at))); o.risks = (o.risks || []).filter((x) => x.batch !== e.batch); o.users = (o.users || []).filter((x) => x.batch !== e.batch);
+    e.removedAt = new Date().toISOString(); e.removedBy = who(); delete e.superseded;
+    logAdd({ kind: 'removed', file: e.file, summary: `Reverted the upload “${e.file || e.summary}” (${what}${back.length ? `; ${plural(back.length, 'earlier role entry', 'earlier role entries')} restored` : ''})` });
+    saveOverlay(); riPending = null; await runAnalysis(true); renderData(); toast('Upload reverted. It is no longer used for any check.', 'good');
   }
   function downloadRoleTemplate() {
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(RI_SAMPLE); ws['!cols'] = [16, 28, 14, 30, 12].map((w) => ({ wch: w }));
@@ -1163,12 +1249,12 @@
     }
     return skipped;
   }
-  function addUsers(list) {
+  function addUsers(list, batch) {
     const cur = state.roleOverlay.users = state.roleOverlay.users || [];
     let added = 0;
     for (const u of list) {
       if (cur.some((c) => lc(c.userId) === lc(u.userId) && lc(c.app) === lc(u.app) && lc(c.role) === lc(u.role))) continue;
-      cur.push(u); added++;
+      cur.push(Object.assign({}, u, { batch })); added++;
     }
     return added;
   }
@@ -1189,7 +1275,9 @@
       } catch (err) { warns.push(`${file.name}: ${err.message}`); }
     }
     if (!list.length) { toast(warns[0] || 'No users found. The file needs at least “User ID” and “Application” columns – see the template.', 'warn'); return; }
-    const n = addUsers(list); saveOverlay(); await runAnalysis(true); renderData();
+    const batch = newId(), n = addUsers(list, batch);
+    if (n) logAdd({ kind: 'users', file: files.map((f) => f.name).join(', '), batch, summary: `${plural(n, 'user row')} added`, detail: list.slice(0, 300).map((u) => `${u.name || u.userId} (${u.userId}) › ${u.app}${u.role ? ' › ' + u.role : ''}`) });
+    saveOverlay(); await runAnalysis(true); renderData();
     toast(`${plural(n, 'user row')} added${n < list.length ? ` (${list.length - n} already there)` : ''}.`, 'good');
   }
   function renderUsers() {
@@ -1203,21 +1291,22 @@
     $('#usRole').innerHTML = '<option value="">(no role yet – assign later)</option>' + roles.map((r) => `<option>${esc(r.name)}</option>`).join('');
     $('#usList').innerHTML = us.length ? `<table class="t"><thead><tr><th>User ID</th><th>Name</th><th>Email</th><th>Designation</th><th>Department</th><th>Application</th><th>Role</th><th></th></tr></thead><tbody>${us.map((u, i) => `<tr><td class="mono">${esc(u.userId)}</td><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.designation)}</td><td>${esc(u.department)}</td><td>${esc(u.app)}</td><td>${esc(u.role)}</td><td><button type="button" class="btn small ghost" data-usdel="${i}">Remove</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted small">No users added yet.</p>';
     if (state.userWarnings && state.userWarnings.length) $('#usList').insertAdjacentHTML('afterbegin', `<div class="banner warn slim"><div><b>Ignored:</b> ${state.userWarnings.map(esc).join('<br>')}</div></div>`);
-    $$('#usList [data-usdel]').forEach((b) => (b.onclick = async () => { state.roleOverlay.users.splice(+b.dataset.usdel, 1); saveOverlay(); await runAnalysis(true); renderData(); toast('User entry removed.', 'good'); }));
+    $$('#usList [data-usdel]').forEach((b) => (b.onclick = async () => { { const u = state.roleOverlay.users.splice(+b.dataset.usdel, 1)[0]; logAdd({ kind: 'removed', summary: 'Removed one added user', detail: [`${u.name || u.userId} (${u.userId}) › ${u.app}${u.role ? ' › ' + u.role : ''}`] }); } saveOverlay(); await runAnalysis(true); renderData(); toast('User entry removed.', 'good'); }));
   }
   function wireUsers() {
     if (!$('#usAdd')) return;
     wireDrop($('#dropUsers'), $('#fileUsers'), importUsers);
     $('#usApp').onchange = () => { const roles = state.result ? (state.result.picks[$('#usApp').value] || []) : []; $('#usRole').innerHTML = '<option value="">(no role yet – assign later)</option>' + roles.map((r) => `<option>${esc(r.name)}</option>`).join(''); };
     $('#usTemplate').onclick = () => { const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(USER_SAMPLE); ws['!cols'] = [12, 22, 26, 18, 16, 14, 22].map((w) => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, 'Users'); XLSX.writeFile(wb, 'SoD_Users_Template.xlsx'); };
-    $('#usClear').onclick = async () => { state.roleOverlay.users = []; saveOverlay(); await runAnalysis(true); renderData(); toast('Added users cleared.', 'good'); };
+    $('#usClear').onclick = async () => { logAdd({ kind: 'removed', summary: `Removed all ${(state.roleOverlay.users || []).length} added user rows` }); state.roleOverlay.users = []; saveOverlay(); await runAnalysis(true); renderData(); toast('Added users cleared.', 'good'); };
     $('#usAdd').onclick = async () => {
       const g = (id) => $('#' + id).value.trim(), u = { userId: g('usId'), name: g('usName'), email: g('usEmail'), designation: g('usDes'), department: g('usDept'), app: $('#usApp').value, role: $('#usRole').value };
       if (!u.userId || !u.name) { toast('Enter at least the user ID and the name.', 'warn'); return; }
       if (!state.result) { toast('Load the registers first.', 'warn'); return; }
       const exists = state.people.some((p) => p.accounts.some((a) => a.app === u.app && lc(a.userId) === lc(u.userId)));
       if (exists && !u.role) { toast(`${u.userId} already exists in ${u.app}. Pick a role to add to the existing user, or search for them on the assign page.`, 'warn'); return; }
-      addUsers([u]); saveOverlay(); await runAnalysis(true);
+      const batch = newId(); addUsers([u], batch); logAdd({ kind: 'users', file: 'Entered by hand', batch, summary: '1 user added', detail: [`${u.name} (${u.userId}) › ${u.app}${u.role ? ' › ' + u.role : ''}`] });
+      saveOverlay(); await runAnalysis(true);
       ['usId', 'usName', 'usEmail', 'usDes', 'usDept'].forEach((id) => ($('#' + id).value = '')); renderData();
       toast(`${u.name} added – they can now be found on the assign page.`, 'good');
     };
@@ -1230,7 +1319,7 @@
     if ($('#dropRoleImport')) {
       wireDrop($('#dropRoleImport'), $('#fileRoleImport'), importRoles);
       $('#riTemplate').onclick = downloadRoleTemplate; $('#riPublish').onclick = publishOverlay;
-      $('#riClear').onclick = async () => { state.roleOverlay = { version: Date.now(), defs: [], users: state.roleOverlay.users || [] }; try { localStorage.setItem(OVERLAY_KEY, JSON.stringify(state.roleOverlay)); } catch (e) {} riPending = null; await runAnalysis(true); renderData(); toast('Imported roles cleared.', 'good'); };
+      $('#riClear').onclick = async () => { logAdd({ kind: 'removed', summary: `Removed all imported roles (${state.roleOverlay.defs.length}) and imported rules (${(state.roleOverlay.risks || []).length})` }); state.roleOverlay.defs = []; state.roleOverlay.risks = []; saveOverlay(); riPending = null; await runAnalysis(true); renderData(); toast('Imported roles cleared.', 'good'); };
     }
     wireUsers();
     loadStoredAuth();

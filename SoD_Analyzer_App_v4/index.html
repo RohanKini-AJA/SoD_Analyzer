@@ -283,6 +283,7 @@ table.t th.sorted::after{content:" ↕";color:var(--accent)}
 table.t td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
 table.t tbody tr:last-child td{border-bottom:none}
 table.t tbody tr:hover td{background:var(--surface-2)}
+table.t td.logdet{background:var(--bg-2,rgba(128,128,128,.06));padding:14px 18px}table.t td.logdet h4{margin:10px 0 6px;font-size:13px}table.t td.logdet h4:first-child{margin-top:0}table.t td.logdet table.t{margin-bottom:8px}
 table.t td.wrap{white-space:pre-wrap;min-width:220px;max-width:460px;line-height:1.5}
 table.t td.mono{font-family:var(--mono);font-size:12px;color:var(--ink-2)}
 table.t td.empty{padding:34px;text-align:center;color:var(--ink-3)}
@@ -569,6 +570,7 @@ footer.foot a:hover{color:#fff;text-decoration:none}
       <div class="ai-grid">
         <div><b>1 · Upload roles &amp; functions</b><span>A list of roles and the functions each role gives (new roles or a new application). The assigner can pick these roles straight away.</span></div>
         <div><b>2 · Add users</b><span>New joiners who are not in the registers yet – one by one, or a list. They become searchable on the assign page.</span></div>
+        <div><b>3 · Activity log</b><span>See what was uploaded or changed, and remove an upload you do not want.</span></div>
         <div><b>Only if needed</b><span>Replacing a whole risk register, the SAP file, custom risk rules or the counting rules: open <i>“Registers, SAP file &amp; rules”</i> at the bottom.</span></div>
       </div>
     </div>
@@ -584,6 +586,7 @@ footer.foot a:hover{color:#fff;text-decoration:none}
       <div class="cr-bar"><button type="button" class="btn small" id="riTemplate">⬇ Download template</button><button type="button" class="btn small ghost hidden" id="riPublish">⬇ Save overlay.js (share with other computers)</button><button type="button" class="btn small ghost hidden" id="riClear">Clear imported roles</button></div>
       <div id="riPreview"></div>
       <div id="riList" class="tbl-wrap" style="margin-top:12px"></div>
+      <div id="riSuggest" style="margin-top:12px"></div>
     </div>
 
     <div class="card" id="usersCard">
@@ -605,6 +608,16 @@ footer.foot a:hover{color:#fff;text-decoration:none}
       <label class="drop" id="dropUsers"><input type="file" id="fileUsers" accept=".xlsx,.xlsm,.xls,.csv" multiple><b>Upload users (Excel or CSV)</b>columns: User ID · Name · Email · Designation · Department · Application · Role (optional)</label>
       <div class="cr-bar"><button type="button" class="btn small" id="usTemplate">⬇ Download template</button><button type="button" class="btn small ghost hidden" id="usClear">Clear added users</button></div>
       <div id="usList" class="tbl-wrap" style="margin-top:12px"></div>
+    </div>
+
+
+    <div class="card" id="logCard">
+      <div class="card-head" style="margin-bottom:6px">
+        <div><h2>3. Activity log</h2>
+        <p class="card-sub">Everything added, updated or removed on this page – who did it, when, from which file, and exactly what changed. Open <b>View table</b> to see the rows of an upload and remove single rows, or use <b>Revert upload</b> to take the whole upload back out.</p></div>
+        <span class="tag tag-req" id="logCountTag">0 entries</span>
+      </div>
+      <div id="logList" class="tbl-wrap"></div>
     </div>
 
     <details class="more-sec" id="moreSec"><summary>Registers, SAP file &amp; rules <small>– only to replace a whole register or change how conflicts are counted</small></summary>

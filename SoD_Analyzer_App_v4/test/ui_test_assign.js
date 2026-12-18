@@ -18,7 +18,7 @@ async function boot(large){
  ok(/new risk/.test(v),'live: new conflict shown');
  const ids=await pg.$$eval('#simTbl tbody tr td:nth-child(4)',t=>[...new Set(t.map(x=>x.textContent.trim()))]); console.log('new ids',ids);
  ok(ids.join()==='O2C015','only O2C015 is new (SAU012/033 already held)');
- ok(await pg.isVisible('#simExist').catch(()=>false)||await pg.locator('details.fold').count()>0,'existing conflicts section');
+ ok(await pg.isVisible('#simAll').catch(()=>false),'all-conflicts table (existing + new) shown');
  await pg.click('#saveAssign'); await pg.waitForTimeout(200);
  ok(await pg.locator('#toast').innerText().then(t=>/Choose Approved/.test(t)),'save blocked without decision');
  await pg.selectOption('#apvDecision','mitigated'); await pg.fill('#apvName','Mgr'); await pg.fill('#apvNote','Log review');

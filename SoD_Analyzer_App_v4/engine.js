@@ -92,7 +92,12 @@
     return best;
   }
 
+  const RW_CACHE = typeof WeakMap !== 'undefined' ? new WeakMap() : null;          // the same upload is read by several parsers - open it once
   function readWorkbook(XLSX, data, fileName, opts) {
+    if (RW_CACHE && !opts && data && typeof data === 'object') { const hit = RW_CACHE.get(data); if (hit && hit.fileName === fileName) return hit.wb; const wb0 = readWorkbookRaw(XLSX, data, fileName, opts); RW_CACHE.set(data, { fileName, wb: wb0 }); return wb0; }
+    return readWorkbookRaw(XLSX, data, fileName, opts);
+  }
+  function readWorkbookRaw(XLSX, data, fileName, opts) {
     const wb = XLSX.read(data, Object.assign({ type: 'array', dense: true, cellDates: false, cellStyles: false, cellHTML: false }, opts || {}));
     const sheets = {};
     wb.SheetNames.forEach((name) => {
@@ -656,7 +661,7 @@
     }
   }
 
-  function parseCustomRisksWorkbook(XLSX, data, fileName) {
+  function parseCustomRisksWorkbook(XLSX, data, fileName, sheetOk) {
     const wb = readWorkbook(XLSX, data, fileName);
     const risks = [], functions = [], warnings = [];
     const findCol = (hdr, res) => {
@@ -668,6 +673,7 @@
     };
     for (const name of wb.sheetNames) {
       if (/^(document\s*info|risk\s*rating|instructions?|notes?|readme)/i.test(name)) continue;
+      if (sheetOk && !sheetOk(name)) continue;
       const sh = wb.sheets[name];
       if (!sh || !sh.header.length || !sh.rows.length) continue;
       const hdr = sh.header;
@@ -792,6 +798,27 @@
     return { risks, functions, warnings, fileName };
   }
 
+
+  // ---- a register file also carries the conflict rules (the "SoD flag": a Risk ID against the functions that must not be held together).
+  //   Returns the rules that are NOT loaded yet.  Rules whose Risk ID is already loaded are counted, not re-added; cross-system (SAP) rows are not read here.
+  function parseRegisterRules(XLSX, data, fileName, model) {
+    // The registers list every risk on "Application Risk (Intra)", but the rules the review kept are on "Key Pairs" - that is the sheet the app uses, so it is the one read here.
+    let res, names = []; try { names = readWorkbook(XLSX, data, fileName).sheetNames; } catch (e) { return { rules: [], already: 0, inter: 0 }; }
+    const kp = names.some((n) => /key\s*pair/i.test(n));
+    try { res = parseCustomRisksWorkbook(XLSX, data, fileName, kp ? (n) => /key\s*pair/i.test(n) : (n) => !/inter/i.test(n)); } catch (e) { return { rules: [], already: 0, inter: 0 }; }
+    const have = new Set(model.rules.map((r) => r.riskId)), seen = new Set(), rules = [], inter = new Set(); let already = 0;
+    for (const r of res.risks) {
+      if (r.kind !== 'intra') { inter.add(r.riskId); continue; }
+      if (seen.has(r.riskId)) continue; seen.add(r.riskId);                       // the same risk is often listed on two sheets
+      const sides = [], k = new Set();
+      for (const sd of r.sides) { const j = sd.join(','); if (!k.has(j)) { k.add(j); sides.push(sd); } }
+      if (sides.length < 2) continue;
+      if (have.has(r.riskId)) { already++; continue; }
+      rules.push({ kind: 'intra', riskId: r.riskId, desc: r.desc, level: r.level, sides });
+    }
+    return { rules, already, inter: names.filter((n) => /inter/i.test(n)).length };
+  }
+
   // ---------------------------------------------------------------- admin role / function import (the "overlay")
   // overlay = [{ app, role, mode: 'append' | 'replace', fns: [{ id, name, detail }], file, at }]
   // It is applied on top of the registers.  'append' adds the functions a role does not have yet and never removes anything;
@@ -830,7 +857,7 @@
         if (!id || seen.has(sk)) continue;
         seen.add(sk);
         const known = fnById.get(id);
-        if (!known) unknown.add(id);
+        if (!known) { const nf = { app: d.app, id, name: S(f.name), module: '', type: '', givenTo: '' }; model.functions.push(nf); fnById.set(id, nf); unknown.add(id); }
         model.access.push({ app: d.app, fnId: id, fnName: (known && known.name) || S(f.name), role: spelling.get(k), detail: S(f.detail), source: 'Imported role access', holds: !nonHold.has(lc(f.detail)) });
       }
       if (!model.apps.includes(d.app)) model.apps.push(d.app);
@@ -873,7 +900,7 @@
       sheetsUsed++;
       sh.rows.forEach((r, i) => {
         const raw = col(r, c.app), line = sh.headerRow + i + 2, fnCell = col(r, c.fn);
-        let app = resolveApp(raw) || (raw && lc(raw) !== 'sap' && !(wide && sh.header.some((h) => /^system/i.test(S(h))) && !/application/i.test(S(sh.header[c.app]))) ? raw : '') || labelApp || S(defaultApp) || '';
+        let app = resolveApp(raw) || (raw && lc(raw) !== 'sap' && (!(wide && sh.header.some((h) => /^system/i.test(S(h))) && !/application/i.test(S(sh.header[c.app]))) || !labelApp) ? raw : '') || labelApp || S(defaultApp) || '';
         if (!fnCell || isNoteRow(fnCell)) { if (fnCell) skipped++; return; }
         const ids = splitIds(fnCell), fnName = col(r, c.fnName);
         if (!ids.length) { skipped++; return; }
@@ -1347,6 +1374,37 @@
 
   // "What if we give this person these roles?"  additions = [{app, role}] ('SAP' for SAP roles)
   //   existingRows : conflicts the person already has            newRows : conflicts that exist only because of the new roles
+
+  // ---- starter risk rules for an application, suggested from the function NAMES (never applied until the Admin accepts them).
+  //   maker-checker : the same business object is created/changed by one function and approved/released by another
+  //   master vs payment : someone who maintains vendor / bank / customer / employee master data should not also pay or process payroll
+  const MAKER_RE = /\b(create|creation|add|raise|initiate|enter|entry|submit|prepare|edit|change|modify|update|upload|generate|register|book|request|maintain|maintenance|define|set\s*up|setup|post|record|issue)\b/i;
+  const CHECKER_RE = /\b(approve|approval|authori[sz]e|authori[sz]ation|release|verify|verification|review|confirm|validate|validation|sanction|certify|checker)\b/i;
+  const MASTER_RE = /\b(vendor|supplier|customer|employee|bank|beneficiary|payee|master)\b/i;
+  const MONEY_RE = /\b(payment|pay|payroll|salary|remittance|disburse\w*|refund|invoice)\b/i;
+  function suggestRules(model, appName) {
+    const stop = new Set(['a', 'an', 'the', 'of', 'for', 'to', 'and', 'in', 'on', 'by', 'new', 'existing', 'all', 'any']);
+    const objOf = (name) => S(name).toLowerCase().replace(MAKER_RE, ' ').replace(CHECKER_RE, ' ').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w && !stop.has(w)).map((w) => w.replace(/(ies)$/, 'y').replace(/s$/, '')).join(' ');
+    const fns = model.functions.filter((f) => f.app === appName && f.name);
+    const have = new Set();                                                    // pairs already covered by a loaded rule
+    for (const r of model.rules) if ((r.apps || [r.app]).includes(appName)) { const a = r.sides || []; for (let i = 0; i < a.length; i++) for (let j = 0; j < a.length; j++) if (i !== j) for (const x of a[i]) for (const y of a[j]) have.add(x + '|' + y); }
+    const out = [], seen = new Set(); let n = 0;
+    const push = (kind, A, B, desc, level, reason) => {
+      const key = A.id + '|' + B.id; if (seen.has(key) || seen.has(B.id + '|' + A.id) || have.has(key)) return; seen.add(key);
+      out.push({ kind, app: appName, riskId: `${appName.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase()}-S${String(++n).padStart(2, '0')}`, desc, level, sides: [[A.id], [B.id]], fnNames: [A.name, B.name], reason });
+    };
+    const toks = (name) => objOf(name).split(' ').filter(Boolean), flat = (t) => t.join('');
+    const makers = fns.filter((f) => !CHECKER_RE.test(f.name)), checkers = fns.filter((f) => CHECKER_RE.test(f.name));
+    for (const c of checkers) { const tc = toks(c.name); if (!tc.length) continue;
+      for (const m of makers) { if (m.id === c.id) continue; const tm = toks(m.name); if (!tm.length) continue;
+        const shared = tm.filter((w) => tc.includes(w)).length, jac = shared / (new Set(tm.concat(tc)).size), same = flat(tm) === flat(tc) || flat(tm.slice().sort()) === flat(tc.slice().sort());
+        if (!same && jac < 0.5) continue;
+        const hi = MONEY_RE.test(objOf(c.name)) || MASTER_RE.test(objOf(c.name));
+        push(same ? 'Maker – checker' : 'Maker – checker (possible)', m, c, `Same person can both do and approve: ${m.name} / ${c.name}`, hi ? 'High' : 'Medium', same ? `Both work on “${objOf(c.name)}”: one prepares it, the other approves it.` : `The names look related (“${objOf(m.name)}” and “${objOf(c.name)}”). Check this is really the same thing before accepting.`); } }
+    const masters = fns.filter((f) => MASTER_RE.test(f.name) && MAKER_RE.test(f.name) && !MONEY_RE.test(f.name)), money = fns.filter((f) => MONEY_RE.test(f.name) && !CHECKER_RE.test(f.name) && !MAKER_RE.test(f.name.replace(/\b(post|record|issue)\b/ig, '')) || /\b(make|run|process|execute)\s+\w*\s*(payment|payroll)/i.test(f.name));
+    for (const m of masters) for (const p of money) if (m.id !== p.id) push('Master data – payment', m, p, `Maintaining master data and processing payments: ${m.name} / ${p.name}`, 'High', 'Someone who can change vendor / bank / employee details should not also release the money.');
+    return out;
+  }
   function assessAssignment(model, person, extra, additions) {
     const cur = currentAccess(model, person, extra), moduleApps = moduleAppsOf(model);
     const add = { picks: [], sapRoles: [] };
@@ -1363,6 +1421,10 @@
     const rank = (l) => (/^(high|critical)/i.test(l) ? 0 : /^medium/i.test(l) ? 1 : 2);
     newRows.sort((a, b) => rank(a.level) - rank(b.level) || a.riskId.localeCompare(b.riskId, undefined, { numeric: true }));
     const notes = after.sapNotes.filter((n) => add.sapRoles.some((r) => n.toUpperCase().startsWith(r)));
+    for (const app of uniq(add.picks.map((x) => x.app))) {                        // an application with no risk rule can never show a conflict - say so instead of a silent "no conflict"
+      const hasRule = model.rules.some((r) => (r.apps || [r.app]).includes(app)) || (model.sap && model.inter.some((r) => r.app === app));
+      if (!hasRule) notes.push(`No risk rules are loaded for ${app}, so no conflict can be reported for it. Ask the Admin to add the ${app} risk rules (Admin data > Custom risk rules) before relying on this result.`);
+    }
     const noTcodes = model.sap ? cur.sapRoles.filter((r) => !model.sap.roleT.has(r)).length : 0;
     return { cur, added: add, before, after, existingRows: rb, newRows, newRiskIds: uniq(newRows.map((r) => r.riskId)), notes, existingSapWithoutTcodes: noTcodes, checkedRules: model.rules.length + (cur.sapRoles.length + add.sapRoles.length ? model.inter.length : 0) };
   }
@@ -1379,5 +1441,5 @@
   }
 
   return { FIELD_SPECS, DEFAULT_SETTINGS, SAP_CATEGORIES, unpackBundle, pickList, simulate, readWorkbook, classify, recommend, recommendSap, recommendColumns, buildModel, buildSap, runIntra, runInter, accessCheck, parseGivenTo, parseTcodes, parseCustomTcodes, parseCustomRisksWorkbook, splitIds, sapCategory, labelFromFile,
-    parseRoleImportWorkbook, diffRoleImport, overlayFromDiff, conflictRows, buildPeople, currentAccess, isHeld, assessAssignment, benchmarkApps, moduleAppsOf };
+    parseRoleImportWorkbook, parseRegisterRules, diffRoleImport, overlayFromDiff, conflictRows, buildPeople, currentAccess, isHeld, assessAssignment, suggestRules, benchmarkApps, moduleAppsOf };
 });

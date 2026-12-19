@@ -21,12 +21,12 @@
   const OVERLAY_KEY = 'sod_role_overlay_v1';
   const LEDGER_KEY = 'sod_assignments_v1';
   const USERS = {
-    admin1 : { role: 'admin',  label: 'Admin',  salt: '6b5ae4ae13643888', hash: '3fb345cda5988d3ebd6fa0ad18f5b078fe0821fca444383ebbeb90311ed104c3' },
-    admin2 : { role: 'admin',  label: 'Admin',  salt: 'a2d5525ddf30b965', hash: '0ad214520ac4ae2660d2b16bd776c45b42d4b1087cd6235e776cc04f68f6fccc' },
-    viewer1: { role: 'viewer', label: 'Viewer', salt: 'd27c0490480b78b8', hash: '4b0a64ca328a19692a4a76f38c09ca3785fe445111e76dd6f523b37cad7981ae' },
-    viewer2: { role: 'viewer', label: 'Viewer', salt: '47ff4a563f3484d5', hash: '6b3ba080af32221ba95430f93286d6f0413b96be5703408868780fd953d6c796' },
-    viewer3: { role: 'viewer', label: 'Viewer', salt: 'b5a2d963eaf7ca7f', hash: 'c2993a2b7ae723459d75fa9ad30f648ec8ab153dc30f376d30e9f53436e984c1' },
-    viewer4: { role: 'viewer', label: 'Viewer', salt: '944208d7c31ece65', hash: 'e459a3b19323ff8755d0f143c10eeeb9587c97a4548be447c7ed03713d57d659' },
+    admin1 : { role: 'admin',  label: 'Admin',  salt: '6b5ae4ae13643888', hash: '5b9d6f9318dd5930a8ee44bc825b60828487cfddcd10bbf91132dc14cd859ffe' },
+    admin2 : { role: 'admin',  label: 'Admin',  salt: 'a2d5525ddf30b965', hash: '19848a16ae95c91a5edac7b6fa63c1398d70ce4d685c97dfc01a4d1f601edeb9' },
+    viewer1: { role: 'viewer', label: 'Viewer', salt: 'd27c0490480b78b8', hash: '707e7f8e702b61022d19955c99dc48a06ed5c916c438cde37bfee1c816bc45c0' },
+    viewer2: { role: 'viewer', label: 'Viewer', salt: '47ff4a563f3484d5', hash: '5bb4b448ab4111e33b87a6b2a775e275f1f223b6a0655531c34eb2a8433c9562' },
+    viewer3: { role: 'viewer', label: 'Viewer', salt: 'b5a2d963eaf7ca7f', hash: 'c45017ddc18f26cdd7bcd48ad0f0e212fcd3e4ce26aec34e8d8247849d87443b' },
+    viewer4: { role: 'viewer', label: 'Viewer', salt: '944208d7c31ece65', hash: '9085a9ed008733d93ae32ba0fd5befd7976ddec2b3f7ecb461b6a69b48e48b66' },
   };
   function sha256Fallback(str) {
     const bytes = Array.from(new TextEncoder().encode(str));

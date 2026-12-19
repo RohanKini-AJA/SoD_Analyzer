@@ -20,7 +20,71 @@
   const AUTH_STORAGE_KEY = 'sod_auth_user_v1';
   const OVERLAY_KEY = 'sod_role_overlay_v1';
   const LEDGER_KEY = 'sod_assignments_v1';
-  const AUTH_PASS = 'Aja123@';
+  const USERS = {
+    admin1 : { role: 'admin',  label: 'Admin',  salt: '6b5ae4ae13643888', hash: '3fb345cda5988d3ebd6fa0ad18f5b078fe0821fca444383ebbeb90311ed104c3' },
+    admin2 : { role: 'admin',  label: 'Admin',  salt: 'a2d5525ddf30b965', hash: '0ad214520ac4ae2660d2b16bd776c45b42d4b1087cd6235e776cc04f68f6fccc' },
+    viewer1: { role: 'viewer', label: 'Viewer', salt: 'd27c0490480b78b8', hash: '4b0a64ca328a19692a4a76f38c09ca3785fe445111e76dd6f523b37cad7981ae' },
+    viewer2: { role: 'viewer', label: 'Viewer', salt: '47ff4a563f3484d5', hash: '6b3ba080af32221ba95430f93286d6f0413b96be5703408868780fd953d6c796' },
+    viewer3: { role: 'viewer', label: 'Viewer', salt: 'b5a2d963eaf7ca7f', hash: 'c2993a2b7ae723459d75fa9ad30f648ec8ab153dc30f376d30e9f53436e984c1' },
+    viewer4: { role: 'viewer', label: 'Viewer', salt: '944208d7c31ece65', hash: 'e459a3b19323ff8755d0f143c10eeeb9587c97a4548be447c7ed03713d57d659' },
+  };
+  function sha256Fallback(str) {
+    const bytes = Array.from(new TextEncoder().encode(str));
+    const bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while ((bytes.length % 64) !== 56) bytes.push(0);
+    const hi = Math.floor(bitLen / 0x100000000) >>> 0;
+    const lo = bitLen >>> 0;
+    bytes.push((hi >>> 24) & 0xff, (hi >>> 16) & 0xff, (hi >>> 8) & 0xff, hi & 0xff);
+    bytes.push((lo >>> 24) & 0xff, (lo >>> 16) & 0xff, (lo >>> 8) & 0xff, lo & 0xff);
+    const K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+    const w = new Uint32Array(64);
+    for (let off = 0; off < bytes.length; off += 64) {
+      for (let i = 0; i < 16; i++) {
+        const j = off + i * 4;
+        w[i] = ((bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3]) >>> 0;
+      }
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+        const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0;
+        d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    return H.map((x) => x.toString(16).padStart(8, '0')).join('');
+  }
+  async function sha256Hex(str) {
+    if (window.crypto && window.crypto.subtle) {
+      try {
+        const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      } catch (e) {}
+    }
+    return sha256Fallback(str);
+  }
   // Admin maintains the data (Settings); the Viewer assigns access. Set to true if the Admin should also be able to assign access.
   const ADMIN_CAN_ASSIGN = false;
   const state = {
@@ -51,7 +115,13 @@
   function loadLedger() { try { const a = JSON.parse(localStorage.getItem(LEDGER_KEY)); if (Array.isArray(a)) state.ledger = a; } catch (e) {} }
   function saveLedger() { try { localStorage.setItem(LEDGER_KEY, JSON.stringify(state.ledger)); } catch (e) {} }
   function loadStoredAuth() {
-    try { const raw = sessionStorage.getItem(AUTH_STORAGE_KEY); if (raw) { const u = JSON.parse(raw); if (u && (u.role === 'admin' || u.role === 'viewer')) state.user = u; } } catch (e) {}
+    try {
+      const raw = sessionStorage.getItem(AUTH_STORAGE_KEY);
+      if (raw) {
+        const u = JSON.parse(raw);
+        if (u && u.username && Object.prototype.hasOwnProperty.call(USERS, u.username) && u.role === USERS[u.username].role) state.user = u;
+      }
+    } catch (e) {}
   }
   function saveStoredAuth() {
     try { if (state.user) sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(state.user)); else sessionStorage.removeItem(AUTH_STORAGE_KEY); } catch (e) {}
@@ -73,6 +143,7 @@
     $('#userBar').classList.toggle('hidden', !loggedIn);
     if (loggedIn) {
       $('#userBadge').textContent = state.user.label;
+      $('#userBadge').title = state.user.username || '';
       $('#userBadge').classList.toggle('viewer', !isAdmin);
       const dataBtn = $('#nav [data-page="data"]');
       if (dataBtn) dataBtn.classList.toggle('hidden', !isAdmin);
@@ -101,29 +172,36 @@
   $$('#nav [data-page]').forEach((b) => (b.onclick = () => go(b.dataset.page)));
   $$('#loginRoleTabs [data-role]').forEach((b) => (b.onclick = () => {
     $$('#loginRoleTabs [data-role]').forEach((x) => x.classList.toggle('on', x === b));
-    $('#loginUser').value = b.dataset.role;
+    const u = $('#loginUser');
+    if (u) {
+      u.removeAttribute('readonly');
+      u.value = '';
+      u.placeholder = b.dataset.role === 'admin' ? 'e.g. admin1 or admin2' : 'e.g. viewer1 – viewer4';
+      u.focus();
+    }
     $('#loginErr').classList.add('hidden');
-    $('#loginPass').focus();
   }));
-  $('#loginForm').onsubmit = (e) => {
+  $('#loginForm').onsubmit = async (e) => {
     e.preventDefault();
     const rawUser = lc($('#loginUser').value);
     const pass = $('#loginPass').value;
     const errEl = $('#loginErr');
-    const role = rawUser === 'admin' ? 'admin' : (rawUser === 'viewer' || rawUser === 'manager' || rawUser === 'approver') ? 'viewer' : '';
-    if (!role) { errEl.textContent = 'Enter username "viewer" or "admin".'; errEl.classList.remove('hidden'); return; }
-    if (pass !== AUTH_PASS) { errEl.textContent = 'Incorrect password.'; errEl.classList.remove('hidden'); return; }
+    const acct = Object.prototype.hasOwnProperty.call(USERS, rawUser) ? USERS[rawUser] : null;
+    if (!acct || !pass) { errEl.textContent = 'Invalid username or password.'; errEl.classList.remove('hidden'); return; }
+    const digest = await sha256Hex(`${acct.salt}:${pass}`);
+    if (digest !== acct.hash) { errEl.textContent = 'Invalid username or password.'; errEl.classList.remove('hidden'); return; }
     errEl.classList.add('hidden');
     $('#loginPass').value = '';
-    state.user = { role, label: role === 'admin' ? 'Admin' : 'Viewer', username: rawUser };
+    state.user = { role: acct.role, label: acct.label, username: rawUser };
     saveStoredAuth();
-    go(state.result ? 'check' : (role === 'admin' ? 'data' : 'check'));
+    go(state.result ? 'check' : (acct.role === 'admin' ? 'data' : 'check'));
   };
   $('#logoutBtn').onclick = () => {
     state.user = null;
     state.rows = []; state.picks = []; state.sapPicks = []; state.sel = null; state.assessed = null;
     state.approval = { decision: 'auto', approver: '', note: '' };
     saveStoredAuth();
+    if ($('#loginUser')) $('#loginUser').value = '';
     $('#loginPass').value = '';
     $('#loginErr').classList.add('hidden');
     go('login');
@@ -1322,6 +1400,11 @@
       $('#riClear').onclick = async () => { logAdd({ kind: 'removed', summary: `Removed all imported roles (${state.roleOverlay.defs.length}) and imported rules (${(state.roleOverlay.risks || []).length})` }); state.roleOverlay.defs = []; state.roleOverlay.risks = []; saveOverlay(); riPending = null; await runAnalysis(true); renderData(); toast('Imported roles cleared.', 'good'); };
     }
     wireUsers();
+    if ($('#loginUser')) {
+      $('#loginUser').removeAttribute('readonly');
+      if (['viewer', 'admin'].includes(lc($('#loginUser').value))) $('#loginUser').value = '';
+      $('#loginUser').placeholder = 'e.g. viewer1 or admin1';
+    }
     loadStoredAuth();
     if (window.SOD_BUNDLE) {
       const b = E.unpackBundle(window.SOD_BUNDLE);

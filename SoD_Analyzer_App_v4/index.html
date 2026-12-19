@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SoD Analyzer · ajalabs.ai</title>
-<meta name="description" content="Segregation-of-duties access check by ajalabs.ai – runs entirely on this computer.">
+<title>SoD Analyzer · AWL (Adani Wilmar)</title>
+<meta name="description" content="AWL (Adani Wilmar) Segregation-of-duties access check – SoD Analyzer, powered by AJALabs.ai.">
 <meta name="theme-color" content="#030806">
 <link rel="icon" href="favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="logo.png">
+<link rel="apple-touch-icon" href="awl-logo.png">
 <style>
 /* ================================================================ tokens */
 :root{
-  /* ajalabs.ai brand: neon emerald (--brand) is used only on dark surfaces; --accent is the accessible emerald for UI text/buttons */
+  /* Original emerald & dark-slate theme */
   --brand:#0bef7c; --brand-glow:rgba(11,239,124,.16);
   --bg:#f4f6f5; --surface:#ffffff; --surface-2:#f8faf9; --sunken:#eef2f0;
   --ink:#0a1410; --ink-2:#46534c; --ink-3:#85918a; --line:#e2e8e4; --line-2:#d0d9d3;
@@ -79,7 +79,10 @@ header.top{position:sticky;top:0;z-index:20;background:radial-gradient(760px 260
 header.top::after{content:"";position:absolute;inset:auto 0 0 0;height:1px;background:linear-gradient(90deg,transparent,rgba(11,239,124,.55) 30%,rgba(11,239,124,.55) 70%,transparent)}
 header.top .wrap{display:flex;align-items:center;gap:28px;padding-top:11px;padding-bottom:11px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:16px;margin-right:auto;min-width:0}
-.brand-logo{height:44px;width:auto;display:block;flex:none;filter:drop-shadow(0 6px 18px rgba(11,239,124,.18))}
+.brand-logo{height:40px;width:auto;max-width:170px;object-fit:contain;display:block;flex:none;background:#fff;padding:5px 11px;border-radius:9px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.awl-mark{display:inline-flex;align-items:center;gap:9px;padding:6px 12px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid var(--hdr-line);flex:none}
+.awl-badge{font:800 16px/1 var(--font-d);letter-spacing:.08em;color:#fff;padding-right:9px;border-right:1px solid rgba(255,255,255,.22)}
+.awl-corp{font:600 12.5px/1.15 var(--font);color:var(--hdr-ink);letter-spacing:.02em;white-space:nowrap}
 .brand-div{width:1px;height:32px;background:linear-gradient(180deg,transparent,rgba(255,255,255,.22),transparent);flex:none}
 .brand b{display:block;font:600 16.5px/1.2 var(--font-d);letter-spacing:-.1px;color:#fff}
 .brand span.brand-sub{display:block;color:var(--hdr-ink-2);font-size:12.5px;margin-top:2px;letter-spacing:.01em}
@@ -396,45 +399,23 @@ details.adv-sec #advRules .opt:first-child{border-top:none}
 .overlay .note{margin-top:2px}
 .spin{flex:none;width:26px;height:26px;border:2.5px solid var(--accent-soft);border-top-color:var(--accent);border-radius:50%;animation:sp .75s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
-/* footer – ajalabs.ai (always dark, so the white wordmark reads in both themes) */
+/* footer – minimal Powered by AJALabs.ai (always dark so the white logo reads in both themes) */
 footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:13px;background:radial-gradient(700px 260px at 8% 0,var(--brand-glow),transparent 70%),linear-gradient(160deg,var(--hdr-2),var(--hdr-1) 60%);margin-top:24px}
 footer.foot::before{content:"";position:absolute;inset:0 0 auto 0;height:1px;background:linear-gradient(90deg,transparent,rgba(11,239,124,.5) 30%,rgba(11,239,124,.5) 70%,transparent)}
-footer.foot a{color:var(--hdr-ink-2);font-weight:500;text-decoration:none;transition:color .15s}
-footer.foot a:hover{color:#fff;text-decoration:none}
-.foot-main{display:grid;grid-template-columns:minmax(240px,1.6fr) repeat(3,minmax(140px,1fr));gap:36px;padding-top:44px;padding-bottom:34px}
-.foot-logo{height:58px;width:auto;display:block;margin-bottom:16px}
-.foot-tag{margin:0;color:#fff;font:600 15px/1.4 var(--font-d);letter-spacing:-.1px}
-.foot-claim{margin:4px 0 18px;color:var(--hdr-ink-2)}
-.foot-claim b{color:var(--brand);font-weight:600}
-.social{display:flex;gap:8px}
-.social a{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;border:1px solid var(--hdr-line);background:rgba(255,255,255,.04)}
-.social a:hover{border-color:rgba(11,239,124,.5);background:rgba(11,239,124,.08);color:var(--brand)}
-.social svg{width:16px;height:16px}
-.foot-col h3{margin:4px 0 14px;font:700 11px/1 var(--font);letter-spacing:.12em;text-transform:uppercase;color:#fff}
-.foot-col ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
-.foot-offices,.foot-bar{position:relative}
-.foot-offices::before,.foot-bar::before{content:"";position:absolute;top:0;left:32px;right:32px;height:1px;background:var(--hdr-line)}
-.foot-offices{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;padding-top:18px;padding-bottom:18px;font-size:12.5px}
-.foot-offices b{font:700 11px var(--font);letter-spacing:.12em;text-transform:uppercase;color:#fff;margin-right:4px}
-.foot-offices span+span::before{content:"·";margin-right:14px;color:rgba(255,255,255,.25)}
-.foot-bar{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;padding-top:16px;padding-bottom:18px;font-size:12.5px}
-.foot-local{display:inline-flex;align-items:center;gap:9px}
-.foot-local::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 3px rgba(11,239,124,.15),0 0 12px rgba(11,239,124,.6)}
+.foot-minimal{display:flex;align-items:center;justify-content:center;padding-top:14px;padding-bottom:14px}
+.foot-powered{display:inline-flex;align-items:center;gap:12px;color:var(--hdr-ink-2);font-size:13px;font-weight:500;text-decoration:none;transition:color .15s,opacity .15s}
+.foot-powered:hover{color:#fff;text-decoration:none}
+.foot-powered b{color:#fff;font-weight:600}
+.foot-pw-div{width:1px;height:20px;background:rgba(255,255,255,.22);flex:none}
+.foot-logo{height:28px;width:auto;display:block;flex:none}
 .print-head{display:none}
 
 /* ================================================================ small screens + print */
-@media(max-width:1020px){
-  .foot-main{grid-template-columns:1fr 1fr 1fr;gap:28px}
-  .foot-brand{grid-column:1/-1}
-}
 @media(max-width:760px){
   .wrap{padding:0 16px}
-  .brand-logo{height:36px} .brand-div,.brand span.brand-sub{display:none}
+  .brand-logo{height:34px;padding:4px 9px} .awl-corp,.brand-div,.brand span.brand-sub{display:none} .awl-badge{padding-right:0;border-right:none}
   header.top .wrap{gap:10px 12px} .brand{order:1} #themeBtn{order:2} .nav{order:3}
   .verdict{flex-wrap:wrap;padding:18px} .verdict > div:nth-child(2){min-width:calc(100% - 70px)} .vd-actions{width:100%;justify-content:flex-start}
-  .foot-main{grid-template-columns:1fr 1fr;padding-top:32px}
-  .foot-bar{flex-direction:column;align-items:flex-start}
-  .foot-offices::before,.foot-bar::before{left:16px;right:16px}
   .nav{width:100%} .nav button{flex:1;justify-content:center;padding:8px 6px;font-size:12.5px} .nav button svg{display:none}
   h1{font-size:23px}
   .card{padding:18px}
@@ -491,9 +472,13 @@ footer.foot a:hover{color:#fff;text-decoration:none}
 <body>
 <header class="top"><div class="wrap">
   <div class="brand">
-    <img class="brand-logo" src="logo.png" alt="ajalabs.ai" decoding="async">
+    <img class="brand-logo" src="awl-logo.png" alt="AWL – Adani Wilmar" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+    <div class="awl-mark" hidden aria-label="AWL – Adani Wilmar">
+      <span class="awl-badge">AWL</span>
+      <span class="awl-corp">Adani Wilmar</span>
+    </div>
     <span class="brand-div" aria-hidden="true"></span>
-    <div><b>SoD Analyzer</b><span class="brand-sub">Segregation of duties · access check</span></div>
+    <div><b>SoD Analyzer</b><span class="brand-sub">Adani Wilmar · Segregation of duties access check</span></div>
   </div>
   <nav class="nav hidden" id="nav">
     <button data-page="check" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Check access</button>
@@ -507,20 +492,20 @@ footer.foot a:hover{color:#fff;text-decoration:none}
 </div></header>
 
 <main class="wrap">
-  <div class="print-head" aria-hidden="true"><b>SoD Analyzer – Access check</b><span>ajalabs.ai · printed <span id="printDate"></span></span></div>
+  <div class="print-head" aria-hidden="true"><b>AWL (Adani Wilmar) · SoD Analyzer</b><span>Powered by AJALabs.ai · printed <span id="printDate"></span></span></div>
   <!-- ======================= PAGE: Login ======================= -->
   <section id="p-login">
     <div class="login-wrap">
       <form class="card login-card" id="loginForm" novalidate>
-        <div class="eyebrow">Access portal</div>
+        <div class="eyebrow">AWL · Adani Wilmar</div>
         <h1>Sign in to SoD Analyzer</h1>
-        <p class="card-sub">Select your account role and enter the password to continue.</p>
+        <p class="card-sub">Select your account role and enter your credentials to continue.</p>
         <div class="role-tabs" id="loginRoleTabs">
           <button type="button" class="role-tab on" data-role="viewer"><b>Viewer</b><small>Check access &amp; approvals</small></button>
           <button type="button" class="role-tab" data-role="admin"><b>Admin</b><small>Upload roles, add users, files</small></button>
         </div>
         <div class="login-fields">
-          <div class="field"><label for="loginUser">Username</label><input type="text" id="loginUser" value="viewer" autocomplete="username" placeholder="viewer or admin"></div>
+          <div class="field"><label for="loginUser">Username</label><input type="text" id="loginUser" value="" autocomplete="username" placeholder="e.g. viewer1 or admin1"></div>
           <div class="field"><label for="loginPass">Password</label><input type="password" id="loginPass" autocomplete="current-password" placeholder="Enter password"></div>
         </div>
         <div class="banner warn slim hidden" id="loginErr" style="margin-top:14px;margin-bottom:0"></div>
@@ -707,51 +692,15 @@ footer.foot a:hover{color:#fff;text-decoration:none}
   </section>
 </main>
 
-<!-- Footer content from ajalabs.ai. External links open in a new tab; the analyzer itself never sends data anywhere. -->
+<!-- Minimal footer: Powered by AJALabs.ai -->
 <footer class="foot">
-  <div class="wrap foot-main">
-    <div class="foot-brand">
-      <img class="foot-logo" src="logo.png" alt="ajalabs.ai" loading="lazy" decoding="async">
-      <p class="foot-tag">AI for finance, audit and operations</p>
-      <p class="foot-claim"><b>Lead your next right decision.</b></p>
-      <div class="social">
-        <a href="https://www.linkedin.com/company/ajalabs-ai" target="_blank" rel="noopener noreferrer" aria-label="ajalabs.ai on LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28ZM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13ZM7.12 20.45H3.56V9h3.56v11.45ZM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0Z"/></svg></a>
-        <a href="https://x.com/_ajalabs" target="_blank" rel="noopener noreferrer" aria-label="ajalabs.ai on X" title="X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.66l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25h6.83l4.71 6.23 5.45-6.23Zm-1.16 17.52h1.83L7.08 4.13H5.12l11.96 15.64Z"/></svg></a>
-        <a href="https://www.instagram.com/ajalabs_/" target="_blank" rel="noopener noreferrer" aria-label="ajalabs.ai on Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1.1" fill="currentColor" stroke="none"/></svg></a>
-      </div>
-    </div>
-    <nav class="foot-col" aria-label="Platform">
-      <h3>Platform</h3>
-      <ul>
-        <li><a href="https://ajalabs.ai/platform" target="_blank" rel="noopener noreferrer">ALTeX Hub</a></li>
-        <li><a href="https://ajalabs.ai/products" target="_blank" rel="noopener noreferrer">Products</a></li>
-        <li><a href="https://ajalabs.ai/platform/security" target="_blank" rel="noopener noreferrer">Security &amp; deployment</a></li>
-        <li><a href="https://ajalabs.ai/trust" target="_blank" rel="noopener noreferrer">Trust Center</a></li>
-      </ul>
-    </nav>
-    <nav class="foot-col" aria-label="Company">
-      <h3>Company</h3>
-      <ul>
-        <li><a href="https://ajalabs.ai/company/about" target="_blank" rel="noopener noreferrer">About us</a></li>
-        <li><a href="https://ajalabs.ai/company/leadership" target="_blank" rel="noopener noreferrer">Leadership team</a></li>
-        <li><a href="https://ajalabs.ai/company/careers" target="_blank" rel="noopener noreferrer">Careers</a></li>
-        <li><a href="https://ajalabs.ai/contact" target="_blank" rel="noopener noreferrer">Contact</a></li>
-      </ul>
-    </nav>
-    <nav class="foot-col" aria-label="Legal">
-      <h3>Legal</h3>
-      <ul>
-        <li><a href="https://ajalabs.ai/legal/privacy" target="_blank" rel="noopener noreferrer">Privacy</a></li>
-        <li><a href="https://ajalabs.ai/legal/terms" target="_blank" rel="noopener noreferrer">Terms</a></li>
-        <li><a href="https://ajalabs.ai/legal/cookies" target="_blank" rel="noopener noreferrer">Cookies</a></li>
-        <li><a href="https://ajalabs.ai/legal/accessibility" target="_blank" rel="noopener noreferrer">Accessibility</a></li>
-      </ul>
-    </nav>
-  </div>
-  <div class="wrap foot-offices"><b>Offices</b><span>Bengaluru</span><span>Trivandrum</span><span>Noida</span><span>Mumbai</span><span>Kolkata</span><span>Abu Dhabi</span><span>Iselin, New Jersey</span><span>Luxembourg</span></div>
-  <div class="wrap foot-bar">
-    <span>© <span id="footYear">2026</span> AJALabs.ai</span>
-    <span class="foot-local">SoD Analyzer runs entirely on this computer – no data is uploaded.</span>
+  <div class="wrap foot-minimal">
+    <a class="foot-powered" href="https://ajalabs.ai" target="_blank" rel="noopener noreferrer" title="AJALabs.ai">
+      <span>Powered by <b>AJALabs.ai</b></span>
+      <span class="foot-pw-div" aria-hidden="true"></span>
+      <img class="foot-logo" src="logo.png" alt="AJALabs.ai" loading="lazy" decoding="async">
+    </a>
+    <span id="footYear" class="hidden">2026</span>
   </div>
 </footer>
 

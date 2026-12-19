@@ -151,11 +151,39 @@
       if (chkBtn) chkBtn.classList.toggle('hidden', isAdmin && !ADMIN_CAN_ASSIGN);
     }
   }
+  const CAN_ROUTE = (location.protocol === 'http:' || location.protocol === 'https:') && !window.__TAURI__ && !window.__TAURI_INTERNALS__ && !/tauri\.localhost$/i.test(location.hostname);
+  const PAGE_PATHS = { login: '/', check: '/viewer', data: '/admin' };
+  function syncUrl(page) {
+    if (!CAN_ROUTE || !window.history || !window.history.replaceState) return;
+    const target = PAGE_PATHS[page] || '/';
+    if (location.pathname !== target) {
+      try { window.history.replaceState(null, '', target); } catch (e) {}
+    }
+  }
+  function routeRoleFromUrl() {
+    if (!CAN_ROUTE) return '';
+    const p = location.pathname.replace(/\/+$/, '').toLowerCase();
+    return p === '/admin' ? 'admin' : p === '/viewer' ? 'viewer' : '';
+  }
+  function selectLoginTab(role, focusInput) {
+    const tab = $(`#loginRoleTabs [data-role="${role}"]`);
+    if (!tab) return;
+    $$('#loginRoleTabs [data-role]').forEach((x) => x.classList.toggle('on', x === tab));
+    const u = $('#loginUser');
+    if (u) {
+      u.removeAttribute('readonly');
+      u.value = '';
+      u.placeholder = role === 'admin' ? 'e.g. admin1 or admin2' : 'e.g. viewer1 – viewer4';
+      if (focusInput) u.focus();
+    }
+    $('#loginErr').classList.add('hidden');
+  }
   function go(page) {
     updateAuthChrome();
     if (!state.user || page === 'login') {
       state.page = 'login';
       ['login', 'check', 'data'].forEach((p) => $('#p-' + p).classList.toggle('hidden', p !== 'login'));
+      syncUrl('login');
       window.scrollTo({ top: 0 });
       return;
     }
@@ -165,22 +193,13 @@
     state.page = page;
     ['login', 'check', 'data'].forEach((p) => $('#p-' + p).classList.toggle('hidden', p !== page));
     $$('#nav [data-page]').forEach((b) => { b.classList.toggle('on', b.dataset.page === page); b.disabled = b.dataset.page !== 'data' && !state.result; });
+    syncUrl(page);
     if (page === 'check') renderCheck();
     if (page === 'data') renderData();
     window.scrollTo({ top: 0 });
   }
   $$('#nav [data-page]').forEach((b) => (b.onclick = () => go(b.dataset.page)));
-  $$('#loginRoleTabs [data-role]').forEach((b) => (b.onclick = () => {
-    $$('#loginRoleTabs [data-role]').forEach((x) => x.classList.toggle('on', x === b));
-    const u = $('#loginUser');
-    if (u) {
-      u.removeAttribute('readonly');
-      u.value = '';
-      u.placeholder = b.dataset.role === 'admin' ? 'e.g. admin1 or admin2' : 'e.g. viewer1 – viewer4';
-      u.focus();
-    }
-    $('#loginErr').classList.add('hidden');
-  }));
+  $$('#loginRoleTabs [data-role]').forEach((b) => (b.onclick = () => selectLoginTab(b.dataset.role, true)));
   $('#loginForm').onsubmit = async (e) => {
     e.preventDefault();
     const rawUser = lc($('#loginUser').value);
@@ -1416,6 +1435,11 @@
     } else {
       prepareSettings();
     }
-    go(state.user ? (state.result ? 'check' : (state.user.role === 'admin' ? 'data' : 'check')) : 'login');
+    const initRole = routeRoleFromUrl();
+    if (!state.user && initRole) selectLoginTab(initRole, false);
+    const startPage = state.user
+      ? (initRole === 'admin' && state.user.role === 'admin' ? 'data' : initRole === 'viewer' ? 'check' : (state.result ? 'check' : (state.user.role === 'admin' ? 'data' : 'check')))
+      : 'login';
+    go(startPage);
   })();
 })();
